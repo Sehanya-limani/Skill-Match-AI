@@ -1,4 +1,5 @@
-import { useMemo, useState, type FormEventHandler } from "react";
+import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -6,1052 +7,909 @@ import {
   Bookmark,
   BriefcaseBusiness,
   Building2,
+  CalendarDays,
   CheckCircle2,
   ChevronRight,
+  ClipboardList,
   Compass,
-  CalendarDays,
-  FileText,
   Heart,
-  LayoutGrid,
+  LayoutDashboard,
   LogOut,
-  Mail,
   MessageSquare,
   Plus,
   Search,
-  ShieldCheck,
   Sparkles,
-  Star,
   TrendingUp,
-  Users,
-  WandSparkles,
   Upload,
+  Users,
 } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
-import { Routes, Route, Navigate } from "react-router-dom";
-import { api, Application, AuthResponse, Job, Notification, Resume, SavedJob } from "./api";
-import { RootState, logout, setAuth } from "./store";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import {
+  AdminSummary,
+  api,
+  Application,
+  Company,
+  getErrorMessage,
+  Interview,
+  Job,
+  Notification,
+  Resume,
+  SavedJob,
+  UserResponse,
+} from "./api";
+import { RootState, logout } from "./store";
 import { Button } from "./components/Button";
 import { Field, TextArea } from "./components/Field";
+import { Background3D } from "./components/Background3D";
+import { CardGrid, ContentSection, NavBar, PageHero, PageShell, SplitLayout, StatsGrid, UiCard } from "./components/Layout";
+import { PageVisual } from "./components/PageVisual";
+import { LandingPage } from "./pages/LandingPage";
+import { LoginPage } from "./pages/LoginPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { MessagesPage } from "./pages/MessagesPage";
+import { TiltCard } from "./components/TiltCard";
+import { cn } from "./utils";
+
+const navItems = [
+  { label: "Home", path: "/", icon: LayoutDashboard },
+  { label: "Jobs", path: "/jobs", icon: BriefcaseBusiness },
+  { label: "Messages", path: "/messages", icon: MessageSquare, auth: true },
+  { label: "Workspace", path: "/workspace", icon: ClipboardList, auth: true },
+];
 
 function App() {
   const user = useSelector((state: RootState) => state.auth.user);
   const dispatch = useDispatch();
-  const [query, setQuery] = useState("");
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  return (
+    <main className="relative min-h-screen overflow-x-hidden text-ink">
+      <Background3D />
+      <header className="premium-header sticky top-0 z-50">
+        <NavBar
+          logo={
+            <button type="button" onClick={() => navigate("/")} className="group flex min-w-0 items-center gap-3">
+              <motion.div whileHover={{ scale: 1.06, rotate: 3 }} className="glow-accent grid size-11 place-items-center rounded-2xl gradient-primary text-white shadow-brand">
+                <Sparkles size={21} />
+              </motion.div>
+              <div className="hidden text-left sm:block">
+                <p className="font-display text-lg font-bold tracking-tight text-white">SkillMatch AI</p>
+                <p className="text-xs text-white/70">Professional network</p>
+              </div>
+            </button>
+          }
+          nav={
+            <div className="nav-pill flex items-center gap-0.5 rounded-2xl p-1">
+              {navItems.filter((item) => !item.auth || user).map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => navigate(item.path)}
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition",
+                    location.pathname === item.path ? "bg-white/15 text-white" : "text-white/85 hover:bg-white/12 hover:text-white",
+                  )}
+                >
+                  <item.icon size={16} />
+                  <span className="hidden sm:inline">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          }
+          actions={
+            user ? (
+              <>
+                <button type="button" onClick={() => navigate("/profile")} className="chip-warm hidden rounded-2xl px-3 py-2 text-sm font-semibold md:block">
+                  {user.name}
+                </button>
+                <Button variant="ghost" size="sm" className="text-white/85 hover:bg-white/10 hover:text-white" onClick={() => dispatch(logout())}>
+                  <LogOut size={16} />
+                  <span className="hidden sm:inline">Logout</span>
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" onClick={() => navigate("/login")}>
+                Sign in
+                <ArrowRight size={16} />
+              </Button>
+            )
+          }
+        />
+      </header>
+
+      <Routes location={location} key={location.pathname}>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+        <Route path="/jobs" element={<JobsBrowsePage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/profile/:id" element={<ProfilePage />} />
+        <Route path="/messages" element={<MessagesPage />} />
+        <Route path="/workspace" element={user ? <Dashboard /> : <Navigate to="/login" replace />} />
+        <Route path="/dashboard" element={<Navigate to="/workspace" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+
+      <SiteFooter />
+      {user ? <MobileDock onLogout={() => dispatch(logout())} /> : null}
+    </main>
+  );
+}
+
+function Dashboard() {
+  const user = useSelector((state: RootState) => state.auth.user)!;
+  if (user.role === "EMPLOYER") return <EmployerDashboard />;
+  if (user.role === "ADMIN") return <AdminDashboard />;
+  return <CandidateDashboard />;
+}
+
+function JobsBrowsePage() {
+  const user = useSelector((state: RootState) => state.auth.user);
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
-
-  const isEmployer = user?.role === "EMPLOYER" || user?.role === "ADMIN";
-  const hasIdentity = Boolean(user);
-
-  const jobs = useQuery({
-    queryKey: ["jobs", query],
-    queryFn: async () => (await api.get<Job[]>("/jobs", { params: query ? { q: query } : {} })).data,
-  });
-
+  const [query, setQuery] = useState("");
+  const jobs = useJobs(query);
   const resumes = useQuery({
     queryKey: ["resumes"],
-    queryFn: async () => (await api.get<Resume[]>("/resumes")).data,
+    queryFn: async () => (await api.get<Resume[]>("/resumes/me")).data,
     enabled: Boolean(user),
   });
-
   const applications = useQuery({
     queryKey: ["applications"],
     queryFn: async () => (await api.get<Application[]>("/applications/me")).data,
     enabled: Boolean(user),
   });
-
-  const notifications = useQuery({
-    queryKey: ["notifications"],
-    queryFn: async () => (await api.get<Notification[]>("/notifications/me")).data,
-    enabled: Boolean(user),
-  });
-
   const savedJobs = useQuery({
-    queryKey: ["savedJobs"],
+    queryKey: ["saved-jobs"],
     queryFn: async () => (await api.get<SavedJob[]>("/saved-jobs/me")).data,
     enabled: Boolean(user),
   });
 
-  const employerJobs = useQuery({
-    queryKey: ["employerJobs"],
-    queryFn: async () => (await api.get<Job[]>("/jobs/me")).data,
-    enabled: isEmployer,
-  });
-
   const applyMutation = useMutation({
-    mutationFn: async (jobId: number) =>
-      (await api.post<Application>("/applications", { jobId, resumeId: resumes.data?.[0]?.id })).data,
+    mutationFn: async (jobId: number) => (await api.post<Application>("/applications", { jobId, resumeId: resumes.data?.[0]?.id })).data,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["applications"] }),
   });
-
-  const saveJobMutation = useMutation({
+  const saveMutation = useMutation({
     mutationFn: async (jobId: number) => (await api.post<SavedJob>(`/saved-jobs/${jobId}`)).data,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["savedJobs"] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-jobs"] }),
   });
-
-  const unsaveJobMutation = useMutation({
+  const removeSavedMutation = useMutation({
     mutationFn: async (jobId: number) => (await api.delete(`/saved-jobs/${jobId}`)).data,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["savedJobs"] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-jobs"] }),
   });
 
-  const toggleSavedJob = (jobId: number) => {
-    const isSaved = savedJobs.data?.some((savedJob) => savedJob.job.id === jobId);
-    if (isSaved) {
-      unsaveJobMutation.mutate(jobId);
+  const savedIds = new Set((savedJobs.data ?? []).map((item) => item.job.id));
+  const appliedIds = new Set((applications.data ?? []).map((item) => item.job.id));
+  const featuredSkills = useMemo(() => collectSkills(jobs.data ?? []).slice(0, 12), [jobs.data]);
+
+  function toggleSave(jobId: number) {
+    if (!user) {
+      navigate("/login");
       return;
     }
-    saveJobMutation.mutate(jobId);
-  };
+    if (savedIds.has(jobId)) removeSavedMutation.mutate(jobId);
+    else saveMutation.mutate(jobId);
+  }
 
-  const averageMatchScore = useMemo(() => {
-    const scoredApplications = applications.data?.filter((application) => application.matchScore != null) ?? [];
-    if (!scoredApplications.length) {
-      return 0;
+  function handleApply(jobId: number) {
+    if (!user) {
+      navigate("/login");
+      return;
     }
-    const total = scoredApplications.reduce((sum, application) => sum + Number(application.matchScore ?? 0), 0);
-    return Math.round(total / scoredApplications.length);
-  }, [applications.data]);
-
-  const unreadNotifications = useMemo(
-    () => notifications.data?.filter((notification) => !notification.isRead).length ?? 0,
-    [notifications.data],
-  );
-
-  const featuredSkills = useMemo(() => {
-    const skills = new Set<string>();
-    jobs.data?.forEach((job) => {
-      job.requiredSkills
-        ?.split(",")
-        .map((skill) => skill.trim())
-        .filter(Boolean)
-        .forEach((skill) => skills.add(skill));
-    });
-    return Array.from(skills).slice(0, 8);
-  }, [jobs.data]);
-
-  const visibleJobs = jobs.data ?? [];
-  const savedJobCount = savedJobs.data?.length ?? 0;
-  const applicationCount = applications.data?.length ?? 0;
-  const resumeCount = resumes.data?.length ?? 0;
-
+    applyMutation.mutate(jobId);
+  }
 
   return (
-    <main className="relative min-h-screen overflow-hidden text-slate-900">
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top_left,_rgba(56,189,248,0.22),_transparent_28%),radial-gradient(circle_at_top_right,_rgba(59,130,246,0.16),_transparent_24%),linear-gradient(180deg,_#f7fbff_0%,_#eef4fa_42%,_#e8eef7_100%)]" />
-
-      <header className="sticky top-0 z-40 border-b border-white/60 bg-white/75 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4 lg:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="grid size-12 place-items-center rounded-2xl bg-slate-950 text-white shadow-[0_18px_35px_rgba(15,23,42,0.22)]">
-              <Sparkles size={22} />
-            </div>
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-black tracking-tight text-slate-950 sm:text-xl">SkillMatch AI</h1>
-              <p className="truncate text-sm text-slate-500">A modern talent network for hiring, matching, and growth</p>
-            </div>
+    <PageShell initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+      <PageHero
+        eyebrow="Career marketplace"
+        title="Browse jobs"
+        subtitle="Search roles, filter by skills, and apply when signed in. All previous AI matching and save features are available here."
+        visual={<PageVisual role="candidate" />}
+      />
+      <SplitLayout
+        main={
+          <div className="card-stack">
+            <FeedHero
+              query={query}
+              setQuery={setQuery}
+              stats={[
+                ["Open jobs", jobs.data?.length ?? 0],
+                ["Your applications", applications.data?.length ?? 0],
+                ["Saved", savedJobs.data?.length ?? 0],
+              ]}
+            />
+            {!user ? (
+              <Alert type="info" message="Sign in to apply, save jobs, and track your applications." />
+            ) : null}
+            {user && !resumes.data?.length && !resumes.isLoading ? (
+              <Alert type="info" message="Add a resume in your workspace before applying — this powers AI match scores." />
+            ) : null}
+            {applyMutation.isSuccess ? <Alert type="success" message="Application submitted successfully!" /> : null}
+            {applyMutation.isError ? <Alert type="error" message={getErrorMessage(applyMutation.error, "Could not submit application.")} /> : null}
+            <ContentSection eyebrow="Live listings" title="Job feed" subtitle="Filter with the search bar above. Smart filters and AI scoring work from your workspace.">
+              {jobs.isLoading ? <LoadingBlock label="Loading jobs…" /> : null}
+              {(jobs.data ?? []).map((job, index) => (
+                <JobCard
+                  key={job.id}
+                  job={job}
+                  index={index}
+                  saved={savedIds.has(job.id)}
+                  applied={appliedIds.has(job.id)}
+                  disabled={!user || !resumes.data?.length || applyMutation.isPending || appliedIds.has(job.id)}
+                  applyHint={!user ? "Sign in to apply" : !resumes.data?.length ? "Add a resume in workspace" : appliedIds.has(job.id) ? "Already applied" : undefined}
+                  onSave={() => toggleSave(job.id)}
+                  onApply={() => handleApply(job.id)}
+                />
+              ))}
+              {!jobs.data?.length && !jobs.isLoading ? (
+                <EmptyState title="No matching jobs" description="Try another keyword or check back after employers post new roles." />
+              ) : null}
+            </ContentSection>
           </div>
+        }
+        side={
+          <UiCard padding="md">
+            <SectionTitle eyebrow="Skills" title="Trending tags" subtitle="Collected from live job descriptions." compact />
+            <div className="mt-4 flex flex-wrap gap-2">
+              {featuredSkills.length ? featuredSkills.map((skill) => <SkillPill key={skill}>{skill}</SkillPill>) : <p className="body-sm">Skills appear as jobs are posted.</p>}
+            </div>
+          </UiCard>
+        }
+      />
+    </PageShell>
+  );
+}
 
-          <nav className="hidden flex-1 items-center justify-center gap-2 lg:flex">
-            {[
-              { label: "Feed", icon: LayoutGrid },
-              { label: "Discover", icon: Compass },
-              { label: "Messages", icon: MessageSquare },
-              { label: "Alerts", icon: Bell },
-            ].map((item) => (
+function CandidateDashboard() {
+  const queryClient = useQueryClient();
+  const [query, setQuery] = useState("");
+  const jobs = useJobs(query);
+  const resumes = useQuery({ queryKey: ["resumes"], queryFn: async () => (await api.get<Resume[]>("/resumes/me")).data });
+  const applications = useQuery({ queryKey: ["applications"], queryFn: async () => (await api.get<Application[]>("/applications/me")).data });
+  const savedJobs = useQuery({ queryKey: ["saved-jobs"], queryFn: async () => (await api.get<SavedJob[]>("/saved-jobs/me")).data });
+  const notifications = useQuery({ queryKey: ["notifications"], queryFn: async () => (await api.get<Notification[]>("/notifications/me")).data });
+  const interviews = useQuery({ queryKey: ["interviews"], queryFn: async () => (await api.get<Interview[]>("/interviews/me")).data });
+
+  const applyMutation = useMutation({
+    mutationFn: async (jobId: number) => (await api.post<Application>("/applications", { jobId, resumeId: resumes.data?.[0]?.id })).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["applications"] }),
+  });
+  const saveMutation = useMutation({
+    mutationFn: async (jobId: number) => (await api.post<SavedJob>(`/saved-jobs/${jobId}`)).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-jobs"] }),
+  });
+  const removeSavedMutation = useMutation({
+    mutationFn: async (jobId: number) => (await api.delete(`/saved-jobs/${jobId}`)).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["saved-jobs"] }),
+  });
+
+  const savedIds = new Set((savedJobs.data ?? []).map((item) => item.job.id));
+  const appliedIds = new Set((applications.data ?? []).map((item) => item.job.id));
+  const avgScore = averageScore(applications.data ?? []);
+
+  function toggleSave(jobId: number) {
+    if (savedIds.has(jobId)) removeSavedMutation.mutate(jobId);
+    else saveMutation.mutate(jobId);
+  }
+
+  return (
+    <DashboardShell
+      roleLabel="Candidate workspace"
+      title="Your career feed"
+      subtitle="Browse jobs, save favorites, apply with your resume, and track AI match scores."
+      visualRole="candidate"
+      side={<CandidateSidePanel resumes={resumes.data ?? []} applications={applications.data ?? []} notifications={notifications.data ?? []} interviews={interviews.data ?? []} />}
+    >
+      <FeedHero query={query} setQuery={setQuery} stats={[["Open jobs", jobs.data?.length ?? 0], ["Applications", applications.data?.length ?? 0], ["Avg match", `${avgScore}%`]]} />
+      <ResumeComposer />
+      {!resumes.data?.length && !resumes.isLoading ? (
+        <Alert type="info" message="Add your resume below before applying to jobs — this helps AI calculate your match score." />
+      ) : null}
+      {applyMutation.isSuccess ? <Alert type="success" message="Application submitted successfully!" /> : null}
+      {applyMutation.isError ? <Alert type="error" message={getErrorMessage(applyMutation.error, "Could not submit application.")} /> : null}
+      <ContentSection eyebrow="Recommended for you" title="Job feed" subtitle="Save roles or apply once your resume is added.">
+        {jobs.isLoading ? <LoadingBlock label="Loading jobs…" /> : null}
+        {(jobs.data ?? []).map((job, index) => (
+          <JobCard
+            key={job.id}
+            job={job}
+            index={index}
+            saved={savedIds.has(job.id)}
+            applied={appliedIds.has(job.id)}
+            disabled={!resumes.data?.length || applyMutation.isPending || appliedIds.has(job.id)}
+            applyHint={!resumes.data?.length ? "Save a resume first" : appliedIds.has(job.id) ? "Already applied" : undefined}
+            onSave={() => toggleSave(job.id)}
+            onApply={() => applyMutation.mutate(job.id)}
+          />
+        ))}
+        {!jobs.data?.length && !jobs.isLoading ? <EmptyState title="No matching jobs" description="Try another keyword or check back after employers post new jobs." /> : null}
+      </ContentSection>
+      <ApplicationTimeline applications={applications.data ?? []} />
+    </DashboardShell>
+  );
+}
+
+function EmployerDashboard() {
+  const queryClient = useQueryClient();
+  const jobs = useQuery({ queryKey: ["employer-jobs"], queryFn: async () => (await api.get<Job[]>("/jobs/me")).data });
+  const companies = useQuery({ queryKey: ["my-companies"], queryFn: async () => (await api.get<Company[]>("/companies/me")).data });
+  const interviews = useQuery({ queryKey: ["employer-interviews"], queryFn: async () => (await api.get<Interview[]>("/interviews/me")).data });
+  const [activeJobId, setActiveJobId] = useState<number | null>(null);
+  const selectedJobId = activeJobId ?? jobs.data?.[0]?.id;
+  const applications = useQuery({
+    queryKey: ["job-applications", selectedJobId],
+    queryFn: async () => (await api.get<Application[]>(`/applications/job/${selectedJobId}`)).data,
+    enabled: Boolean(selectedJobId),
+  });
+  const jobMutation = useMutation({
+    mutationFn: async (payload: JobFormState) => (await api.post<Job>("/jobs", payload)).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["employer-jobs"] }),
+  });
+  const companyMutation = useMutation({
+    mutationFn: async (payload: CompanyFormState) => (await api.post<Company>("/companies", payload)).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["my-companies"] }),
+  });
+  const interviewMutation = useMutation({
+    mutationFn: async (application: Application) =>
+      (await api.post<Interview>("/interviews", {
+        applicationId: application.id,
+        jobId: application.job.id,
+        candidateId: application.applicant?.id,
+        interviewDate: new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 19),
+        meetingLink: "https://meet.google.com/skillmatch-ai",
+        status: "SCHEDULED",
+        notes: "Initial AI-assisted screening interview",
+      })).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["employer-interviews"] }),
+  });
+
+  return (
+    <DashboardShell
+      roleLabel="Employer workspace"
+      title="Hiring command center"
+      subtitle="Post roles, review applicants by match score, schedule interviews, and manage your company presence."
+      visualRole="employer"
+      side={<EmployerSidePanel jobs={jobs.data ?? []} companies={companies.data ?? []} interviews={interviews.data ?? []} />}
+    >
+      <EmployerHero jobs={jobs.data ?? []} applications={applications.data ?? []} />
+      <ContentSection eyebrow="Setup" title="Company & job posting" subtitle="Two aligned forms — create your company profile, then publish roles to the feed.">
+        <CardGrid>
+          <CompanyForm onSubmit={(payload) => companyMutation.mutate(payload)} loading={companyMutation.isPending} />
+          <JobForm companies={companies.data ?? []} onSubmit={(payload) => jobMutation.mutate(payload)} loading={jobMutation.isPending} />
+        </CardGrid>
+      </ContentSection>
+      <ContentSection eyebrow="Pipeline" title="Applicants by job" subtitle="Choose a posted role and manage applicants with match scores.">
+        <UiCard padding="md">
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            {(jobs.data ?? []).map((job) => (
               <button
-                key={item.label}
+                key={job.id}
                 type="button"
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm transition hover:-translate-y-0.5 hover:border-sky-300 hover:text-slate-950"
+                onClick={() => setActiveJobId(job.id)}
+                className={cn(
+                  "shrink-0",
+                  selectedJobId === job.id ? "tab-pill tab-pill-active" : "tab-pill text-muted hover:border-brand-teal/30 hover:text-ink",
+                )}
               >
-                <item.icon size={15} />
-                {item.label}
+                {job.title}
               </button>
             ))}
-          </nav>
-
-          <div className="ml-auto flex items-center gap-2">
-            {hasIdentity ? (
-              <>
-                <div className="hidden rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600 shadow-sm md:block">
-                  Hi, <span className="font-semibold text-slate-900">{user?.name}</span>
-                </div>
-                <Button variant="ghost" onClick={() => dispatch(logout())} className="hidden sm:inline-flex">
-                  <LogOut size={16} />
-                  Logout
-                </Button>
-              </>
-            ) : (
-              <div className="hidden items-center gap-2 sm:flex">
-                <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-700">For candidates</span>
-                <span className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600">For employers</span>
-              </div>
-            )}
+            {!jobs.data?.length ? <p className="body-sm">Post a job to create an applicant pipeline.</p> : null}
           </div>
-        </div>
-      </header>
-
-      <div className="mx-auto max-w-7xl px-4 pb-10 pt-6 lg:px-6">
-        <Routes>
-          <Route path="/" element={
-            hasIdentity ? <Navigate to="/dashboard" replace /> : <LandingView jobsCount={visibleJobs.length} featuredSkills={featuredSkills} />
-          } />
-          <Route path="/dashboard" element={
-            hasIdentity ? (
-              <div className="grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)_340px]">
-                <aside className="grid gap-6 self-start">
-              <ProfilePanel userName={user?.name ?? "Member"} userEmail={user?.email ?? ""} userRole={user?.role ?? "JOB_SEEKER"} />
-              <QuickStatsPanel
-                openJobs={visibleJobs.length}
-                applications={applicationCount}
-                savedJobs={savedJobCount}
-                unreadNotifications={unreadNotifications}
-              />
-              <ShortcutsPanel isEmployer={isEmployer} />
-              {isEmployer ? <EmployerPanel /> : <ResumePanel />}
-            </aside>
-
-            <section className="grid gap-6">
-              <HeroPanel
-                query={query}
-                setQuery={setQuery}
-                openJobs={visibleJobs.length}
-                averageMatchScore={averageMatchScore}
-                resumeCount={resumeCount}
-              />
-
-              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-                <div className="grid gap-6">
-                  {isEmployer ? (
-                    <>
-                      <FeedHeader title="Your posted jobs" subtitle="Review candidates and AI match scores" />
-                      <EmployerJobsPanel jobs={employerJobs.data ?? []} />
-                    </>
-                  ) : (
-                    <>
-                      <FeedHeader title="Recommended jobs" subtitle="Fresh roles with AI-assisted relevance scores" />
-                      <div className="grid gap-4">
-                        {visibleJobs.map((job) => (
-                          <JobCard
-                            key={job.id}
-                            job={job}
-                            saved={savedJobs.data?.some((savedJob) => savedJob.job.id === job.id) ?? false}
-                            applied={applications.data?.some((application) => application.job.id === job.id) ?? false}
-                            disabled={!user || applyMutation.isPending || !resumes.data?.length}
-                            onApply={() => applyMutation.mutate(job.id)}
-                            onSave={() => toggleSavedJob(job.id)}
-                          />
-                        ))}
-
-                        {jobs.isLoading || visibleJobs.length ? null : (
-                          <EmptyState
-                            title="No jobs available yet"
-                            description="Create the first opportunity as an employer and it will appear here with the new feed layout."
-                          />
-                        )}
-                      </div>
-                      <ApplicationsPanel applications={applications.data ?? []} />
-                    </>
-                  )}
-                </div>
-
-                <div className="grid gap-6 self-start">
-                  <InsightsPanel averageMatchScore={averageMatchScore} featuredSkills={featuredSkills} />
-                  <NotificationsPanel notifications={notifications.data ?? []} />
-                  <SavedJobsPanel
-                    jobs={savedJobs.data ?? []}
-                    onOpen={(jobId) => toggleSavedJob(jobId)}
-                  />
-                </div>
-              </div>
-            </section>
+          <div className="mt-4 grid gap-3">
+            {(applications.data ?? []).map((application) => (
+              <ApplicantRow key={application.id} application={application} onSchedule={() => interviewMutation.mutate(application)} />
+            ))}
+            {selectedJobId && !applications.data?.length ? <EmptyState title="No applicants yet" description="Applications for this role will appear here." compact /> : null}
           </div>
-            ) : (
-              <Navigate to="/" replace />
-            )
-          } />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </div>
-    </main>
+        </UiCard>
+      </ContentSection>
+    </DashboardShell>
   );
 }
 
-function LandingView(props: Readonly<{ jobsCount: number; featuredSkills: string[] }>) {
-  const { jobsCount, featuredSkills } = props;
-  return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_420px]">
-      <section className="relative overflow-hidden rounded-[2rem] border border-white/70 bg-slate-950 p-8 text-white shadow-[0_30px_80px_rgba(15,23,42,0.25)] sm:p-10 lg:p-12">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(56,189,248,0.24),_transparent_28%),radial-gradient(circle_at_bottom_left,_rgba(99,102,241,0.18),_transparent_22%)]" />
-
-        <div className="relative grid gap-8 xl:grid-cols-[minmax(0,1fr)_280px] xl:items-center">
-          <div className="grid gap-6">
-            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white/90 backdrop-blur">
-              <ShieldCheck size={16} />
-              Smart hiring with a social-network feel
-            </div>
-
-            <div className="grid gap-4">
-              <h2 className="max-w-2xl text-4xl font-black tracking-tight sm:text-5xl lg:text-6xl">
-                Build your career network, hire faster, and surface the right talent.
-              </h2>
-              <p className="max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">
-                SkillMatch AI blends a modern feed, clean profiles, and AI-assisted matching so candidates and employers feel like they are using a product built for the present.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap gap-3">
-              <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white/90">AI resume score</span>
-              <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white/90">Feed-style discovery</span>
-              <span className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white/90">Employer tools</span>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              {[
-                { label: "Open jobs", value: jobsCount.toString(), icon: BriefcaseBusiness },
-                { label: "Featured skills", value: featuredSkills.length.toString(), icon: Star },
-                { label: "AI signals", value: "Live", icon: WandSparkles },
-              ].map((item) => (
-                <div key={item.label} className="rounded-3xl border border-white/10 bg-white/8 p-4 backdrop-blur">
-                  <item.icon size={18} className="text-sky-300" />
-                  <p className="mt-4 text-3xl font-black">{item.value}</p>
-                  <p className="mt-1 text-sm text-slate-300">{item.label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="relative rounded-[1.75rem] border border-white/10 bg-white/8 p-5 backdrop-blur-xl">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-slate-200">Live preview</p>
-              <span className="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">Online</span>
-            </div>
-            <div className="mt-5 grid gap-4">
-              <div className="rounded-3xl bg-white/95 p-4 text-slate-900 shadow-xl">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm text-slate-500">AI Match</p>
-                    <h3 className="text-lg font-bold">Senior Full Stack Engineer</h3>
-                  </div>
-                  <span className="rounded-full bg-sky-100 px-3 py-1 text-sm font-bold text-sky-700">92%</span>
-                </div>
-                <div className="mt-4 grid gap-2 text-sm text-slate-600">
-                  <p>React, TypeScript, Java, Spring Boot</p>
-                  <p>Colombo • Hybrid • Competitive salary</p>
-                </div>
-              </div>
-
-              <div className="grid gap-3 rounded-3xl border border-white/10 bg-slate-900/50 p-4 text-sm text-slate-200">
-                {[
-                  "Recruitment feed with clean browsing",
-                  "Employer actions inside the dashboard",
-                  "Resume, applications, notifications, and chat",
-                ].map((item) => (
-                  <div key={item} className="flex items-center gap-3 rounded-2xl bg-white/5 px-3 py-3">
-                    <CheckCircle2 size={16} className="text-emerald-300" />
-                    <span>{item}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <AuthPanel />
-    </div>
-  );
-}
-
-function AuthPanel() {
-  const dispatch = useDispatch();
-  const [mode, setMode] = useState<"login" | "register">("register");
-  const [form, setForm] = useState({
-    firstName: "Demo",
-    lastName: "User",
-    email: "demo@skillmatch.local",
-    password: "",
-    phone: "0771234567",
-    role: "JOB_SEEKER",
-  });
-
-  const mutation = useMutation({
-    mutationFn: async () => (await api.post(`/auth/${mode}`, form)).data,
-    onSuccess: (data: AuthResponse) =>
-      dispatch(
-        setAuth({
-          token: data.accessToken,
-          userId: data.user.id,
-          email: data.user.email,
-          name: `${data.user.firstName} ${data.user.lastName}`,
-          role: data.user.role,
-        }),
-      ),
-  });
-
-  const submit: FormEventHandler<HTMLFormElement> = (event) => {
-    event.preventDefault();
-    mutation.mutate();
-  };
+function AdminDashboard() {
+  const summary = useQuery({ queryKey: ["admin-summary"], queryFn: async () => (await api.get<AdminSummary>("/admin/summary")).data });
+  const users = useQuery({ queryKey: ["admin-users"], queryFn: async () => (await api.get<UserResponse[]>("/admin/users")).data });
+  const jobs = useQuery({ queryKey: ["admin-jobs"], queryFn: async () => (await api.get<Job[]>("/admin/jobs")).data });
 
   return (
-    <form
-      onSubmit={submit}
-      className="grid gap-5 rounded-[2rem] border border-white/70 bg-white/92 p-6 shadow-[0_30px_80px_rgba(15,23,42,0.12)] backdrop-blur-xl"
+    <DashboardShell
+      roleLabel="Admin workspace"
+      title="Platform overview"
+      subtitle="Monitor users, companies, jobs, applications, and platform growth from one clean dashboard."
+      visualRole="admin"
+      side={<AdminSidePanel users={users.data ?? []} />}
     >
-      <div className="rounded-[1.5rem] bg-gradient-to-br from-slate-950 to-slate-800 p-5 text-white">
-        <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.24em] text-white/80">
-          <Sparkles size={12} />
-          Join the network
-        </div>
-        <h2 className="mt-4 text-3xl font-black tracking-tight">{mode === "login" ? "Welcome back" : "Create your profile"}</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-300">
-          Sign in to browse jobs, track applications, and manage your employer or candidate dashboard.
-        </p>
-      </div>
-
-      <div className="flex rounded-full bg-slate-100 p-1">
+      <StatsGrid>
         {[
-          { key: "register", label: "Register" },
-          { key: "login", label: "Login" },
-        ].map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => setMode(item.key as "login" | "register")}
-            className={
-              mode === item.key
-                ? "flex-1 rounded-full bg-white px-4 py-3 text-sm font-bold text-slate-900 shadow"
-                : "flex-1 rounded-full px-4 py-3 text-sm font-semibold text-slate-500 transition hover:text-slate-900"
-            }
-          >
-            {item.label}
-          </button>
+          ["Users", summary.data?.users ?? 0, Users],
+          ["Companies", summary.data?.companies ?? 0, Building2],
+          ["Jobs", summary.data?.jobs ?? 0, BriefcaseBusiness],
+          ["Applications", summary.data?.applications ?? 0, ClipboardList],
+        ].map(([label, value, Icon], index) => (
+          <MetricCard key={String(label)} label={String(label)} value={value as number} icon={Icon as typeof Users} delay={index * 60} />
         ))}
-      </div>
-
-      {mode === "register" ? (
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="First name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} />
-          <Field label="Last name" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
-        </div>
-      ) : null}
-      <Field label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-      <Field label="Password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-      {mode === "register" ? (
-        <>
-          <Field label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-          <label className="grid gap-2 text-sm font-medium text-slate-700">
-            Role
-            
-            <select
-              value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value })}
-              className="h-12 rounded-2xl border border-slate-200 bg-white/90 px-4 text-sm shadow-sm outline-none focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
-            >
-              <option value="JOB_SEEKER">Job seeker</option>
-              <option value="EMPLOYER">Employer</option>
-            </select>
-          </label>
-        </>
-      ) : null}
-      <Button disabled={mutation.isPending} className="w-full">
-        <ArrowRight size={16} />
-        {mode === "login" ? "Login" : "Create account"}
-      </Button>
-      {mutation.error ? <p className="text-sm text-rose-600">Request failed. Check backend validation or use login.</p> : null}
-    </form>
+      </StatsGrid>
+      <ContentSection eyebrow="Moderation" title="Latest platform jobs" subtitle="A fast view of the hiring marketplace.">
+        {(jobs.data ?? []).slice(0, 8).map((job, index) => <PublicJobPreview key={job.id} job={job} index={index} />)}
+      </ContentSection>
+    </DashboardShell>
   );
 }
 
-function ProfilePanel(props: Readonly<{ userName: string; userEmail: string; userRole: string }>) {
-  const { userName, userEmail, userRole } = props;
-  return (
-    <div className="rounded-[1.75rem] border border-white/70 bg-white/90 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold uppercase tracking-[0.2em] text-sky-700">
-            <Users size={12} />
-            {userRole.replace("_", " ")}
-          </div>
-          <h2 className="mt-4 text-2xl font-black tracking-tight text-slate-950">{userName}</h2>
-          <p className="mt-1 text-sm text-slate-500">{userEmail}</p>
-        </div>
-        <div className="grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-lg">
-          <span className="text-lg font-black">{userName.slice(0, 1).toUpperCase()}</span>
-        </div>
-      </div>
+type ShellProps = {
+  roleLabel: string;
+  title: string;
+  subtitle: string;
+  visualRole: "candidate" | "employer" | "admin";
+  children: React.ReactNode;
+  side: React.ReactNode;
+};
 
-      <div className="mt-5 grid grid-cols-3 gap-2 text-center text-xs font-semibold text-slate-600">
-        {[
-          { label: "Network", value: "82" },
-          { label: "Match", value: "91%" },
-          { label: "Views", value: "1.4k" },
-        ].map((item) => (
-          <div key={item.label} className="rounded-2xl bg-slate-100 px-2 py-3">
-            <p className="text-sm font-black text-slate-950">{item.value}</p>
-            <p className="mt-1">{item.label}</p>
+function DashboardShell({ roleLabel, title, subtitle, visualRole, children, side }: ShellProps) {
+  return (
+    <PageShell initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} className="!pb-28">
+      <PageHero eyebrow={roleLabel} title={title} subtitle={subtitle} visual={<PageVisual role={visualRole} />} />
+      <SplitLayout main={<div className="card-stack">{children}</div>} side={side} />
+    </PageShell>
+  );
+}
+
+function FeedHero({ query, setQuery, stats }: { query: string; setQuery: (value: string) => void; stats: [string, string | number][] }) {
+  return (
+    <UiCard padding="md" className="corner-frame">
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+        <div className="relative">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={18} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search jobs, skills, companies..." className="input-field h-14 w-full rounded-2xl pl-12 pr-4 text-sm font-semibold" />
+        </div>
+        <Button variant="outline">
+          Smart filters
+          <ChevronRight size={16} />
+        </Button>
+      </div>
+      <StatsGrid className="mt-5">
+        {stats.map(([label, value]) => (
+          <div key={label} className="gradient-stat rounded-2xl ui-card-pad-sm text-white">
+            <p className="eyebrow !text-white/80">{label}</p>
+            <p className="mt-2 font-display text-3xl font-bold">{value}</p>
           </div>
         ))}
-      </div>
-    </div>
+      </StatsGrid>
+    </UiCard>
   );
 }
 
-function QuickStatsPanel({
-  openJobs,
-  applications,
-  savedJobs,
-  unreadNotifications,
-}: {
-  openJobs: number;
-  applications: number;
-  savedJobs: number;
-  unreadNotifications: number;
-}) {
-  const items = [
-    { label: "Open jobs", value: openJobs, icon: BriefcaseBusiness, tone: "from-sky-500 to-cyan-500" },
-    { label: "Applications", value: applications, icon: Mail, tone: "from-violet-500 to-fuchsia-500" },
-    { label: "Saved jobs", value: savedJobs, icon: Bookmark, tone: "from-emerald-500 to-teal-500" },
-    { label: "Unread alerts", value: unreadNotifications, icon: Bell, tone: "from-amber-500 to-orange-500" },
-  ];
-
-  return (
-    <div className="grid gap-3 rounded-[1.75rem] border border-white/70 bg-white/90 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-      {items.map((item) => (
-        <div key={item.label} className="flex items-center justify-between rounded-2xl bg-slate-50 p-4">
-          <div>
-            <p className="text-sm font-semibold text-slate-500">{item.label}</p>
-            <p className="mt-1 text-2xl font-black text-slate-950">{item.value}</p>
-          </div>
-          <div className={`grid size-11 place-items-center rounded-2xl bg-gradient-to-br ${item.tone} text-white shadow-lg`}>
-            <item.icon size={18} />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function ShortcutsPanel({ isEmployer }: { isEmployer: boolean }) {
-  const shortcuts = isEmployer
-    ? [
-        { label: "Create job", icon: Plus },
-        { label: "View applicants", icon: Users },
-        { label: "Schedule interviews", icon: CalendarDays },
-      ]
-    : [
-        { label: "Upload resume", icon: FileText },
-        { label: "Search jobs", icon: Search },
-        { label: "Track applications", icon: TrendingUp },
-      ];
-
-  return (
-    <div className="grid gap-3 rounded-[1.75rem] border border-white/70 bg-white/90 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Quick actions</p>
-        <h3 className="mt-2 text-lg font-bold text-slate-950">Shortcuts that feel native</h3>
-      </div>
-      {shortcuts.map((item) => (
-        <button
-          key={item.label}
-          type="button"
-          className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm font-semibold text-slate-700 transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-white"
-        >
-          <span className="inline-flex items-center gap-3">
-            <item.icon size={16} className="text-sky-600" />
-            {item.label}
-          </span>
-          <ChevronRight size={15} className="text-slate-400" />
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function EmployerPanel() {
+function ResumeComposer() {
   const queryClient = useQueryClient();
-  const [company, setCompany] = useState({
-    name: "SkillMatch Labs",
-    description: "Technology company building recruitment products for modern teams.",
-    website: "https://skillmatch.local",
-    location: "Colombo",
+  const [text, setText] = useState("React TypeScript Java Spring Boot PostgreSQL REST API project experience.");
+  const mutation = useMutation({
+    mutationFn: async () => (await api.post<Resume>("/resumes", { fileName: "profile-resume.txt", fileType: "text/plain", extractedText: text })).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["resumes"] }),
   });
-  const [job, setJob] = useState({
+  return (
+    <UiCard padding="md">
+      <SectionTitle eyebrow="Resume AI" title="Build your match profile" subtitle="Paste resume text to let the platform score your applications." compact />
+      <TextArea label="Resume text" value={text} onChange={(e) => setText(e.target.value)} />
+      <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || text.length < 20} className="w-fit">
+        <Upload size={16} />
+        {mutation.isPending ? "Saving…" : "Save resume"}
+      </Button>
+      {mutation.isSuccess ? <Alert type="success" message="Resume saved — you can now apply to jobs." /> : null}
+    </UiCard>
+  );
+}
+
+type JobFormState = {
+  title: string;
+  description: string;
+  salary: number;
+  location: string;
+  requiredSkills: string;
+  jobType: string;
+  experienceLevel: string;
+  status: string;
+  companyId?: number;
+};
+
+function JobForm({ companies, onSubmit, loading }: { companies: Company[]; onSubmit: (payload: JobFormState) => void; loading: boolean }) {
+  const [form, setForm] = useState<JobFormState>({
     title: "Full Stack Developer",
-    description: "Build React and Spring Boot features for an AI-powered recruitment platform.",
+    description: "Build modern React and Spring Boot features for an AI-powered recruitment platform.",
     salary: 250000,
     location: "Remote",
     requiredSkills: "React, TypeScript, Java, Spring Boot, PostgreSQL",
     jobType: "FULL_TIME",
     experienceLevel: "JUNIOR",
+    status: "OPEN",
   });
-
-  const companyMutation = useMutation({ mutationFn: async () => (await api.post("/companies", company)).data });
-  const jobMutation = useMutation({
-    mutationFn: async () => (await api.post("/jobs", job)).data,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["jobs"] }),
-  });
-
   return (
-    <div className="grid gap-4 rounded-[1.75rem] border border-white/70 bg-white/90 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Employer studio</p>
-        <h2 className="mt-2 flex items-center gap-2 text-lg font-black text-slate-950">
-          <Building2 size={18} className="text-sky-600" /> Company & job composer
-        </h2>
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit({ ...form, companyId: companies[0]?.id });
+      }}
+      className="ui-card glass-panel ui-card-pad-md grid gap-4"
+    >
+      <SectionTitle eyebrow="Post role" title="Create job" subtitle="Publish a new opening to the candidate feed." compact />
+      <Field label="Job title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+      <TextArea label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Salary" type="number" value={form.salary} onChange={(e) => setForm({ ...form, salary: Number(e.target.value) })} />
+        <Field label="Location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
       </div>
-
-      <Field label="Company" value={company.name} onChange={(e) => setCompany({ ...company, name: e.target.value })} />
-      <TextArea label="Company description" value={company.description} onChange={(e) => setCompany({ ...company, description: e.target.value })} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Website" value={company.website} onChange={(e) => setCompany({ ...company, website: e.target.value })} />
-        <Field label="Location" value={company.location} onChange={(e) => setCompany({ ...company, location: e.target.value })} />
-      </div>
-      <Button variant="secondary" onClick={() => companyMutation.mutate()} disabled={companyMutation.isPending} className="w-full">
-        <Building2 size={16} /> Save company
+      <Field label="Required skills" value={form.requiredSkills} onChange={(e) => setForm({ ...form, requiredSkills: e.target.value })} />
+      <Button disabled={loading}>
+        <Plus size={16} />
+        Publish job
       </Button>
-
-      <div className="h-px bg-slate-200" />
-
-      <Field label="Job title" value={job.title} onChange={(e) => setJob({ ...job, title: e.target.value })} />
-      <TextArea label="Description" value={job.description} onChange={(e) => setJob({ ...job, description: e.target.value })} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Skills" value={job.requiredSkills} onChange={(e) => setJob({ ...job, requiredSkills: e.target.value })} />
-        <Field label="Salary" type="number" value={job.salary} onChange={(e) => setJob({ ...job, salary: Number(e.target.value) })} />
-      </div>
-      <Button onClick={() => jobMutation.mutate()} disabled={jobMutation.isPending} className="w-full">
-        <BriefcaseBusiness size={16} /> Post job
-      </Button>
-    </div>
+    </form>
   );
 }
 
-function EmployerJobsPanel(props: Readonly<{ jobs: Job[] }>) {
-  const { jobs } = props;
+type CompanyFormState = {
+  name: string;
+  description: string;
+  website: string;
+  location: string;
+};
+
+function CompanyForm({ onSubmit, loading }: { onSubmit: (payload: CompanyFormState) => void; loading: boolean }) {
+  const [form, setForm] = useState<CompanyFormState>({
+    name: "SkillMatch Labs",
+    description: "A modern technology company hiring product engineers and AI builders.",
+    website: "https://skillmatch.local",
+    location: "Colombo",
+  });
   return (
-    <div className="grid gap-4">
-      {jobs.map((job) => (
-        <EmployerJobCard key={job.id} job={job} />
-      ))}
-      {jobs.length ? null : <EmptyState title="No jobs posted yet" description="Post a job using the composer on the left to start receiving AI-matched candidates." />}
-    </div>
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit(form);
+      }}
+      className="ui-card glass-panel ui-card-pad-md grid gap-4"
+    >
+      <SectionTitle eyebrow="Company" title="Company profile" subtitle="Create the employer identity used on job cards." compact />
+      <Field label="Company name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+      <TextArea label="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Website" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} />
+        <Field label="Location" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} />
+      </div>
+      <Button disabled={loading}>
+        <Building2 size={16} />
+        Save company
+      </Button>
+    </form>
   );
 }
 
-function EmployerJobCard(props: Readonly<{ job: Job }>) {
-  const { job } = props;
-  const queryClient = useQueryClient();
-  const applications = useQuery({
-    queryKey: ["jobApplications", job.id],
-    queryFn: async () => (await api.get<Application[]>(`/applications/job/${job.id}`)).data,
-  });
-
-  const updateStatusMutation = useMutation({
-    mutationFn: async ({ appId, status, jobId }: { appId: number; status: string; jobId: number }) =>
-      (await api.put(`/applications/${appId}`, { status, jobId })).data,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["jobApplications", job.id] }),
-  });
-
-  const scheduleInterviewMutation = useMutation({
-    mutationFn: async ({ appId, jobId }: { appId: number; jobId: number }) =>
-      (await api.post("/interviews", {
-        applicationId: appId,
-        jobId,
-        interviewDate: new Date(Date.now() + 86400000 * 2).toISOString(),
-        meetingLink: "https://meet.google.com/abc-defg-hij",
-        status: "SCHEDULED",
-        notes: "Initial screening interview",
-      })).data,
-  });
-
+function JobCard({ job, index, saved, applied, disabled, applyHint, onSave, onApply }: { job: Job; index: number; saved: boolean; applied: boolean; disabled: boolean; applyHint?: string; onSave: () => void; onApply: () => void }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-lg font-bold text-slate-950">{job.title}</h3>
-          <p className="mt-1 text-sm text-slate-500">{job.location} · {job.jobType}</p>
+    <TiltCard className="ui-card glass-panel ui-card-pad-md animate-enter group transition duration-300 md:ui-card-pad-lg" style={{ animationDelay: `${index * 70}ms` } as React.CSSProperties}>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <div className="glow-accent grid size-14 shrink-0 place-items-center rounded-xl gradient-primary text-white shadow-lg">
+          <Building2 size={21} />
         </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-600">
-          {applications.data?.length ?? 0} Applicants
-        </span>
-      </div>
-
-      <div className="mt-4 grid gap-2">
-        {applications.data?.map((app) => (
-          <div key={app.id} className="flex items-center justify-between rounded-xl bg-slate-50 p-3 border border-slate-100">
-            <div className="flex items-center gap-3">
-              <div className="grid size-8 place-items-center rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs">
-                {app.applicant?.firstName?.[0] ?? "U"}
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{app.applicant?.firstName} {app.applicant?.lastName}</p>
-                <p className="text-xs text-slate-500">{app.applicant?.email}</p>
-              </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="heading-card text-xl">{job.title}</h3>
+              <p className="mt-1 text-sm font-medium text-muted">{job.company?.name ?? "Independent employer"} · {job.location ?? "Flexible"}</p>
             </div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
-                {app.matchScore ?? 0}% Match
-              </span>
-              <select
-                value={app.status}
-                onChange={(e) => updateStatusMutation.mutate({ appId: app.id, status: e.target.value, jobId: job.id })}
-                disabled={updateStatusMutation.isPending}
-                className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none transition focus:border-sky-300 focus:ring-2 focus:ring-sky-100"
-              >
-                <option value="APPLIED">Applied</option>
-                <option value="REVIEWING">Reviewing</option>
-                <option value="INTERVIEWING">Interviewing</option>
-                <option value="OFFERED">Offered</option>
-                <option value="REJECTED">Rejected</option>
-              </select>
-              <button
-                type="button"
-                onClick={() => scheduleInterviewMutation.mutate({ appId: app.id, jobId: job.id })}
-                disabled={scheduleInterviewMutation.isPending}
-                className="rounded-full bg-indigo-50 p-1.5 text-indigo-600 transition hover:bg-indigo-100 disabled:opacity-50"
-                title="Auto-schedule 2 days from now"
-              >
-                <CalendarDays size={14} />
-              </button>
+            <div className="flex gap-2">
+              {applied ? <span className="chip-success text-xs font-bold">Applied</span> : null}
+              <span className="rounded-full bg-charcoal-light/80 px-3 py-1 text-xs font-bold text-muted">{job.jobType?.replace("_", " ")}</span>
             </div>
           </div>
-        ))}
-        {applications.data?.length ? null : <p className="text-sm text-slate-500">Waiting for candidates to apply.</p>}
+          <p className="mt-4 text-sm leading-7 text-muted">{job.description}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {splitSkills(job.requiredSkills).map((skill) => <SkillPill key={skill}>{skill}</SkillPill>)}
+          </div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-brand-steel/50 pt-4">
+            <p className="text-lg font-bold text-brand-peach">LKR {Number(job.salary).toLocaleString()}</p>
+            <div className="flex flex-col items-end gap-1">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" onClick={onSave} aria-label={saved ? "Remove saved job" : "Save job"}>
+                  {saved ? <Heart size={16} className="fill-current text-brand-peach" /> : <Bookmark size={16} />}
+                  {saved ? "Saved" : "Save"}
+                </Button>
+                <Button onClick={onApply} disabled={disabled} title={applyHint}>
+                  Apply now
+                  <ArrowRight size={16} />
+                </Button>
+              </div>
+              {applyHint ? <span className="text-xs text-muted">{applyHint}</span> : null}
+            </div>
+          </div>
+        </div>
       </div>
+    </TiltCard>
+  );
+}
+
+function PublicJobPreview({ job, index }: { job: Job; index: number }) {
+  return (
+    <TiltCard className="ui-card glass-panel ui-card-pad-md animate-enter md:ui-card-pad-lg" style={{ animationDelay: `${index * 80}ms` } as React.CSSProperties}>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h3 className="heading-card">{job.title}</h3>
+          <p className="mt-1 text-sm text-muted">{job.company?.name ?? "Hiring team"} · {job.location ?? "Flexible"}</p>
+        </div>
+        <span className="rounded-full bg-brand-teal/15 px-3 py-1 text-xs font-bold text-brand-peach">{job.status}</span>
+      </div>
+      <p className="mt-4 line-clamp-2 text-sm leading-6 text-muted">{job.description}</p>
+      <div className="mt-4 flex flex-wrap gap-2">{splitSkills(job.requiredSkills).slice(0, 5).map((skill) => <SkillPill key={skill}>{skill}</SkillPill>)}</div>
+    </TiltCard>
+  );
+}
+
+function ApplicantRow({ application, onSchedule }: { application: Application; onSchedule: () => void }) {
+  return (
+    <div className="list-row">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="glow-accent grid size-11 place-items-center rounded-xl gradient-primary text-sm font-bold text-white">
+            {application.applicant?.firstName?.[0] ?? "C"}
+          </div>
+          <div>
+            <p className="heading-card !text-base">{application.applicant ? `${application.applicant.firstName} ${application.applicant.lastName}` : "Candidate"}</p>
+            <p className="text-sm text-muted">{application.applicant?.email ?? application.job.title}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="chip-success text-sm font-bold">{application.matchScore ?? 0}% match</span>
+          <Button variant="secondary" onClick={onSchedule}>
+            <CalendarDays size={16} />
+            Interview
+          </Button>
+        </div>
+      </div>
+      <p className="mt-3 text-sm leading-6 text-muted">{application.aiSummary ?? "AI summary will appear after matching."}</p>
     </div>
   );
 }
 
-        function HeroPanel(props: Readonly<{
-          query: string;
-          setQuery: (value: string) => void;
-          openJobs: number;
-          averageMatchScore: number;
-          resumeCount: number;
-        }>) {
-          const { query, setQuery, openJobs, averageMatchScore, resumeCount } = props;
-          return (
-            <div className="rounded-[2rem] border border-white/70 bg-white/88 p-6 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-center">
-                <div>
-                  <div className="inline-flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1 text-xs font-bold uppercase tracking-[0.22em] text-sky-700">
-                    <TrendingUp size={12} />
-                    Career feed
-                  </div>
-                  <h2 className="mt-4 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Discover opportunities that feel curated, not cluttered.</h2>
-                  <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-500 sm:text-base">
-                    Search roles, save them, apply with a resume, and track the whole hiring journey inside a social-style product experience.
-                  </p>
-                </div>
-
-                <div className="grid gap-3 rounded-[1.5rem] bg-slate-950 p-5 text-white shadow-[0_20px_50px_rgba(15,23,42,0.2)]">
-                  {[
-                    { label: "Open jobs", value: openJobs },
-                    { label: "Avg. match", value: `${averageMatchScore}%` },
-                    { label: "Resumes", value: resumeCount },
-                  ].map((item) => (
-                    <div key={item.label} className="flex items-center justify-between rounded-2xl bg-white/6 px-4 py-3">
-                      <p className="text-sm text-slate-300">{item.label}</p>
-                      <p className="text-lg font-black">{item.value}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-6 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-                <div className="relative">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                  <input
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search jobs, skills, companies, keywords"
-                    className="h-14 w-full rounded-full border border-slate-200 bg-white px-12 pr-4 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-sky-300 focus:ring-4 focus:ring-sky-100"
-                  />
-                </div>
-                <Button variant="secondary" className="w-full lg:w-auto">
-                  Filter feed
-                  <ChevronRight size={16} />
-                </Button>
-              </div>
-
-              <div className="mt-5 flex flex-wrap gap-2">
-                {[
-                  "Remote",
-                  "Frontend",
-                  "Backend",
-                  "AI",
-                  "Internships",
-                  "Full-time",
-                ].map((chip) => (
-                  <span key={chip} className="rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-600">
-                    {chip}
-                  </span>
-                ))}
-              </div>
+function ApplicationTimeline({ applications }: { applications: Application[] }) {
+  return (
+    <UiCard padding="md" className="grid gap-4">
+      <SectionTitle eyebrow="Applications" title="Hiring timeline" subtitle="Track every application and AI score." compact />
+      {applications.map((application) => (
+        <div key={application.id} className="list-row">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="heading-card !text-base">{application.job.title}</p>
+              <p className="mt-1 text-sm text-muted">{application.aiSummary ?? "Waiting for AI analysis."}</p>
             </div>
-          );
-        }
+            <span className="rounded-full bg-brand-teal/15 px-3 py-1 text-sm font-bold text-brand-peach">{application.matchScore ?? 0}% · {application.status}</span>
+          </div>
+        </div>
+      ))}
+      {!applications.length ? <EmptyState title="No applications yet" description="Apply to a role and the full timeline appears here." compact /> : null}
+    </UiCard>
+  );
+}
 
-        function JobCard(props: Readonly<{
-          job: Job;
-          saved: boolean;
-          applied: boolean;
-          disabled: boolean;
-          onApply: () => void;
-          onSave: () => void;
-        }>) {
-          const { job, saved, applied, disabled, onApply, onSave } = props;
-          const skillTags = (job.requiredSkills ?? "")
-            .split(",")
-            .map((skill) => skill.trim())
-            .filter(Boolean);
+function CandidateSidePanel({ resumes, applications, notifications, interviews }: { resumes: Resume[]; applications: Application[]; notifications: Notification[]; interviews: Interview[] }) {
+  return (
+    <>
+      <ProfileCard role="Job seeker" stats={[["Resumes", resumes.length], ["Applications", applications.length], ["Interviews", interviews.length]]} />
+      <MiniList title="Notifications" icon={Bell} items={notifications.map((item) => ({ title: item.title, detail: item.message }))} empty="No alerts yet." />
+      <MiniList title="Upcoming interviews" icon={CalendarDays} items={interviews.map((item) => ({ title: item.status ?? "Interview", detail: item.interviewDate ?? item.meetingLink ?? "Schedule pending" }))} empty="No interviews scheduled." />
+    </>
+  );
+}
 
-          return (
-            <article className="group overflow-hidden rounded-[1.85rem] border border-white/70 bg-white/92 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_35px_80px_rgba(14,165,233,0.14)]">
-              <div className="flex items-start gap-4">
-                <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-lg">
-                  <Building2 size={20} />
-                </div>
+function EmployerSidePanel({ jobs, companies, interviews }: { jobs: Job[]; companies: Company[]; interviews: Interview[] }) {
+  return (
+    <>
+      <ProfileCard role="Employer" stats={[["Jobs", jobs.length], ["Companies", companies.length], ["Interviews", interviews.length]]} />
+      <MiniList title="Companies" icon={Building2} items={companies.map((item) => ({ title: item.name, detail: item.location ?? item.website }))} empty="Create a company profile." />
+      <MiniList title="Interview board" icon={CalendarDays} items={interviews.map((item) => ({ title: item.status ?? "Interview", detail: item.interviewDate ?? "Date pending" }))} empty="No interviews scheduled." />
+    </>
+  );
+}
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-xl font-black text-slate-950">{job.title}</h3>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {job.company?.name ?? "Independent employer"} • {job.location ?? "Flexible"}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {applied ? (
-                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">Applied</span>
-                      ) : null}
-                      <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-slate-500">
-                        {job.jobType.replace("_", " ")}
-                      </span>
-                    </div>
-                  </div>
+function AdminSidePanel({ users }: { users: UserResponse[] }) {
+  return (
+    <>
+      <ProfileCard role="Admin" stats={[["Users", users.length], ["Employers", users.filter((u) => u.role === "EMPLOYER").length], ["Candidates", users.filter((u) => u.role === "JOB_SEEKER").length]]} />
+      <MiniList title="Recent users" icon={Users} items={users.slice(0, 5).map((item) => ({ title: `${item.firstName} ${item.lastName}`, detail: item.role }))} empty="No users yet." />
+    </>
+  );
+}
 
-                  <p className="mt-4 text-sm leading-7 text-slate-600">{job.description}</p>
+function EmployerHero({ jobs, applications }: { jobs: Job[]; applications: Application[] }) {
+  return <FeedHero query="" setQuery={() => undefined} stats={[["Posted jobs", jobs.length], ["Applicants", applications.length], ["Avg match", `${averageScore(applications)}%`]]} />;
+}
 
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {skillTags.map((skill) => (
-                      <span key={skill} className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                        {skill}
-                      </span>
-                    ))}
-                  </div>
+function ProfileCard({ role, stats }: { role: string; stats: [string, number][] }) {
+  const user = useSelector((state: RootState) => state.auth.user)!;
+  return (
+    <UiCard padding="md">
+      <div className="flex items-center gap-3">
+        <div className="glow-accent grid size-14 place-items-center rounded-xl gradient-primary text-xl font-bold text-white">{user.name[0]}</div>
+        <div>
+          <p className="heading-card">{user.name}</p>
+          <p className="body-sm font-semibold text-brand-peach">{role}</p>
+        </div>
+      </div>
+      <div className="mt-5 grid grid-cols-3 gap-2">
+        {stats.map(([label, value]) => (
+          <div key={label} className="list-row p-3 text-center">
+            <p className="font-display text-xl font-bold text-ink">{value}</p>
+            <p className="mt-1 eyebrow !text-[0.6rem]">{label}</p>
+          </div>
+        ))}
+      </div>
+    </UiCard>
+  );
+}
 
-                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Salary</p>
-                      <p className="mt-1 text-lg font-black text-slate-950">LKR {Number(job.salary).toLocaleString()}</p>
-                    </div>
+function MiniList({ title, icon: Icon, items, empty }: { title: string; icon: typeof Bell; items: { title: string; detail: string }[]; empty: string }) {
+  return (
+    <UiCard padding="md">
+      <div className="flex items-center justify-between">
+        <h3 className="heading-card">{title}</h3>
+        <Icon size={18} className="text-brand-peach" />
+      </div>
+      <div className="mt-4 grid gap-3">
+        {items.slice(0, 5).map((item) => (
+          <div key={`${item.title}-${item.detail}`} className="list-row">
+            <p className="body-md font-semibold text-ink">{item.title}</p>
+            <p className="mt-1 body-sm">{item.detail}</p>
+          </div>
+        ))}
+        {!items.length ? <p className="body-sm">{empty}</p> : null}
+      </div>
+    </UiCard>
+  );
+}
 
-                    <div className="flex flex-wrap gap-2">
-                      <Button variant="secondary" onClick={onSave} className="min-w-28">
-                        {saved ? <Heart size={16} className="fill-current text-rose-500" /> : <Bookmark size={16} />}
-                        {saved ? "Saved" : "Save"}
-                      </Button>
-                      <Button disabled={disabled} onClick={onApply} className="min-w-28">
-                        Apply now
-                        <ArrowRight size={16} />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </article>
-          );
-        }
+function MetricCard({ label, value, icon: Icon, delay }: { label: string; value: string | number; icon: typeof BriefcaseBusiness; delay: number }) {
+  return (
+    <TiltCard className="ui-card glass-panel ui-card-pad-md animate-enter bento-card md:ui-card-pad-lg" style={{ animationDelay: `${delay}ms` } as React.CSSProperties}>
+      <div className="flex items-start justify-between">
+        <Icon className="text-brand-tan" size={24} />
+        <TrendingUp size={16} className="text-brand-peach/60" />
+      </div>
+      <p className="mt-6 font-display text-4xl font-extrabold text-ink">{value}</p>
+      <p className="mt-1 text-sm font-semibold text-muted">{label}</p>
+    </TiltCard>
+  );
+}
 
-        function ApplicationsPanel(props: Readonly<{ applications: Application[] }>) {
-          const { applications } = props;
-          const average = useMemo(() => {
-            const scored = applications.filter((application) => application.matchScore != null);
-            return scored.length ? Math.round(scored.reduce((sum, item) => sum + Number(item.matchScore), 0) / scored.length) : 0;
-          }, [applications]);
+function SectionTitle({ eyebrow, title, subtitle, compact = false }: { eyebrow: string; title: string; subtitle: string; compact?: boolean }) {
+  return (
+    <div className={compact ? "" : "mt-2"}>
+      <p className="eyebrow">{eyebrow}</p>
+      <h2 className={cn("heading-section mt-2", compact && "!text-xl")}>{title}</h2>
+      <p className="body-md mt-2 max-w-2xl">{subtitle}</p>
+    </div>
+  );
+}
 
-          return (
-            <div className="rounded-[1.85rem] border border-white/70 bg-white/92 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Applications</p>
-                  <h2 className="mt-2 text-lg font-black text-slate-950">Your hiring journey</h2>
-                </div>
-                <span className="rounded-full bg-slate-950 px-3 py-1 text-sm font-bold text-white">Average AI score {average}%</span>
-              </div>
+function SkillPill({ children }: { children: React.ReactNode }) {
+  return <span className="chip-warm rounded-full px-3 py-1 text-xs font-semibold">{children}</span>;
+}
 
-              <div className="mt-4 grid gap-3">
-                {applications.map((application) => (
-                  <div key={application.id} className="rounded-2xl border border-slate-200 bg-slate-50/90 p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="text-base font-bold text-slate-950">{application.job.title}</p>
-                        <p className="mt-1 text-sm text-slate-500">{application.aiSummary ?? "Waiting for AI score"}</p>
-                      </div>
-                      <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-700">
-                        {application.matchScore ?? 0}% · {application.status}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-                {applications.length ? null : <EmptyState title="No applications yet" description="Apply to a role and your timeline will appear here." compact />}
-              </div>
-            </div>
-          );
-        }
+function EmptyState({ title, description, compact = false }: { title: string; description: string; compact?: boolean }) {
+  return (
+    <div className={cn("rounded-2xl border border-dashed border-brand-steel bg-white/60 p-6 text-center", compact && "p-4 text-left")}>
+      <div className={cn("mx-auto grid size-12 place-items-center rounded-xl bg-brand-teal/10 text-brand-teal", compact && "mx-0")}>
+        <Compass size={18} />
+      </div>
+      <h3 className="mt-4 font-bold text-ink">{title}</h3>
+      <p className="mt-2 text-sm leading-6 text-muted">{description}</p>
+    </div>
+  );
+}
 
-        function InsightsPanel(props: Readonly<{ averageMatchScore: number; featuredSkills: string[] }>) {
-          const { averageMatchScore, featuredSkills } = props;
-          return (
-            <div className="grid gap-4 rounded-[1.85rem] border border-white/70 bg-white/92 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">AI insights</p>
-                <h2 className="mt-2 text-lg font-black text-slate-950">Resume and market signals</h2>
-              </div>
+function LoadingBlock({ label }: { label: string }) {
+  return (
+    <UiCard padding="lg" className="flex items-center justify-center gap-3">
+      <span className="spinner" />
+      <p className="body-md font-medium">{label}</p>
+    </UiCard>
+  );
+}
 
-              <div className="rounded-3xl bg-gradient-to-br from-slate-950 to-slate-800 p-5 text-white">
-                <p className="text-sm text-slate-300">Average match score</p>
-                <p className="mt-3 text-5xl font-black tracking-tight">{averageMatchScore}%</p>
-                <p className="mt-3 text-sm leading-6 text-slate-300">Use your resume and saved jobs to keep the AI engine tuned to the roles you actually want.</p>
-              </div>
+function Alert({ type, message }: { type: "error" | "success" | "info"; message: string }) {
+  const styles = { error: "alert-error", success: "alert-success", info: "alert-info" };
+  return <p className={cn("rounded-xl px-4 py-3 text-sm font-medium", styles[type])} role="alert">{message}</p>;
+}
 
-              <div>
-                <p className="text-sm font-semibold text-slate-500">Trending skills</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {featuredSkills.length ? (
-                    featuredSkills.map((skill) => (
-                      <span key={skill} className="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700">
-                        {skill}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-sm text-slate-500">No skill data yet.</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        }
-
-        function NotificationsPanel(props: Readonly<{ notifications: Notification[] }>) {
-          const { notifications } = props;
-          return (
-            <div className="grid gap-4 rounded-[1.85rem] border border-white/70 bg-white/92 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Notifications</p>
-                  <h2 className="mt-2 text-lg font-black text-slate-950">Activity stream</h2>
-                </div>
-                <Bell size={18} className="text-sky-600" />
-              </div>
-
-              <div className="grid gap-3">
-                {notifications.length ? (
-                  notifications.slice(0, 4).map((notification) => (
-                    <div key={notification.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-bold text-slate-950">{notification.title}</p>
-                          <p className="mt-1 text-sm leading-6 text-slate-500">{notification.message}</p>
-                        </div>
-                        {notification.isRead ? null : <span className="size-2.5 rounded-full bg-sky-500" />}
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <EmptyState title="You’re all caught up" description="New status updates, interview invites, and system alerts will appear here." compact />
-                )}
-              </div>
-            </div>
-          );
-        }
-
-        function SavedJobsPanel(props: Readonly<{ jobs: SavedJob[]; onOpen: (jobId: number) => void }>) {
-          const { jobs, onOpen } = props;
-          return (
-            <div className="grid gap-4 rounded-[1.85rem] border border-white/70 bg-white/92 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Saved jobs</p>
-                <h2 className="mt-2 text-lg font-black text-slate-950">Your shortlist</h2>
-              </div>
-
-              <div className="grid gap-3">
-                {jobs.length ? (
-                  jobs.slice(0, 4).map((savedJob) => (
-                    <button
-                      key={savedJob.id}
-                      type="button"
-                      onClick={() => onOpen(savedJob.job.id)}
-                      className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left transition hover:-translate-y-0.5 hover:border-sky-300 hover:bg-white"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-bold text-slate-950">{savedJob.job.title}</p>
-                          <p className="mt-1 text-xs text-slate-500">{savedJob.job.company?.name ?? "Saved opportunity"}</p>
-                        </div>
-                        <ChevronRight size={16} className="text-slate-400" />
-                      </div>
-                    </button>
-                  ))
-                ) : (
-                  <EmptyState title="No saved jobs" description="Tap save on any role to build a shortlist like a modern hiring app." compact />
-                )}
-              </div>
-            </div>
-          );
-        }
-
-        function FeedHeader(props: Readonly<{ title: string; subtitle: string }>) {
-          const { title, subtitle } = props;
-          return (
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Feed</p>
-                <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">{title}</h2>
-              </div>
-              <p className="max-w-md text-sm leading-6 text-slate-500">{subtitle}</p>
-            </div>
-          );
-        }
-
-        function EmptyState(props: Readonly<{ title: string; description: string; compact?: boolean }>) {
-          const { title, description, compact = false } = props;
-          return (
-            <div className={compact ? "rounded-2xl border border-dashed border-slate-200 bg-white p-4" : "rounded-[1.75rem] border border-dashed border-slate-200 bg-white p-8 text-center"}>
-              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
-                <Compass size={18} />
-              </div>
-              <h3 className="mt-4 text-base font-bold text-slate-950">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-500">{description}</p>
-            </div>
-          );
-        }
-
-function ResumePanel() {
-  const queryClient = useQueryClient();
-  const [resumeText, setResumeText] = useState("");
-  const mutation = useMutation({
-    mutationFn: async () => (await api.post("/resumes/upload", { content: resumeText })).data,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["resumes"] });
-      setResumeText("");
-    },
+function useJobs(query: string) {
+  return useQuery({
+    queryKey: ["jobs", query],
+    queryFn: async () => (await api.get<Job[]>("/jobs", { params: query ? { q: query } : {} })).data,
   });
+}
+
+function splitSkills(value?: string) {
+  return (value ?? "").split(",").map((skill) => skill.trim()).filter(Boolean);
+}
+
+function collectSkills(jobs: Job[]) {
+  return Array.from(new Set(jobs.flatMap((job) => splitSkills(job.requiredSkills))));
+}
+
+function averageScore(applications: Application[]) {
+  const scored = applications.filter((application) => application.matchScore != null);
+  if (!scored.length) return 0;
+  return Math.round(scored.reduce((sum, item) => sum + Number(item.matchScore ?? 0), 0) / scored.length);
+}
+
+function SiteFooter() {
+  return (
+    <footer className="footer-glow py-10">
+      <div className="page-shell page-wrap grid gap-8 md:grid-cols-[1.2fr_1fr_1fr] !py-0 !pb-0">
+        <div>
+          <div className="flex items-center gap-3">
+            <div className="glow-accent grid size-10 place-items-center rounded-xl gradient-primary text-white">
+              <Sparkles size={18} />
+            </div>
+            <p className="heading-card text-lg">SkillMatch AI</p>
+          </div>
+          <p className="body-md mt-4 max-w-sm">
+            Professional network for jobs, posts, AI matching, and role-based workspaces.
+          </p>
+        </div>
+        <div>
+          <p className="eyebrow">Platform</p>
+          <ul className="mt-4 grid gap-2 body-md">
+            {["Home feed", "Job search", "AI career bot", "Role workspaces"].map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <p className="eyebrow">Stack</p>
+          <ul className="mt-4 grid gap-2 body-md">
+            {["React + Vite", "Spring Boot", "PostgreSQL", "Framer Motion"].map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <p className="page-shell page-wrap mt-8 text-center body-sm opacity-70 !py-0">© 2026 SkillMatch AI</p>
+    </footer>
+  );
+}
+
+function MobileDock({ onLogout }: { onLogout: () => void }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const items = [
+    { label: "Home", icon: LayoutDashboard, path: "/" },
+    { label: "Jobs", icon: BriefcaseBusiness, path: "/jobs" },
+    { label: "Workspace", icon: ClipboardList, path: "/workspace" },
+    { label: "Profile", icon: Users, path: "/profile" },
+    { label: "Exit", icon: LogOut, action: onLogout },
+  ];
 
   return (
-    <div className="grid gap-4 rounded-[1.75rem] border border-white/70 bg-white/90 p-5 shadow-[0_25px_60px_rgba(15,23,42,0.12)] backdrop-blur-xl">
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-[0.24em] text-slate-500">Your profile</p>
-        <h2 className="mt-2 flex items-center gap-2 text-lg font-black text-slate-950">
-          <FileText size={18} className="text-sky-600" /> Upload Resume
-        </h2>
-      </div>
-      <TextArea label="Paste your resume text here" value={resumeText} onChange={(e) => setResumeText(e.target.value)} />
-      <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || !resumeText} className="w-full">
-        <Upload size={16} /> Save & Parse
-      </Button>
-    </div>
+    <nav className="mobile-dock fixed inset-x-0 bottom-0 z-50 flex justify-around px-2 py-2 md:hidden">
+      {items.map((item) => (
+        <button
+          key={item.label}
+          type="button"
+          onClick={() => (item.action ? item.action() : navigate(item.path!))}
+          className={cn(
+            "flex flex-col items-center gap-1 rounded-xl px-2 py-2 text-[10px] font-semibold transition",
+            item.path && location.pathname === item.path ? "text-brand-teal" : "text-muted hover:bg-brand-snow hover:text-brand-teal",
+          )}
+        >
+          <item.icon size={20} />
+          {item.label}
+        </button>
+      ))}
+    </nav>
   );
 }
 
 export default App;
+

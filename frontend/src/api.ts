@@ -27,6 +27,16 @@ export type Job = {
   matchScore?: number;
 };
 
+export type Company = {
+  id: number;
+  name: string;
+  description: string;
+  website: string;
+  logo?: string | null;
+  location?: string | null;
+  verified?: boolean;
+};
+
 export type UserResponse = {
   id: number;
   firstName: string;
@@ -47,7 +57,10 @@ export type AuthResponse = {
 export type Resume = {
   id: number;
   fileName: string;
+  fileUrl?: string | null;
+  fileType?: string;
   extractedText: string;
+  uploadedAt?: string;
 };
 
 export type Notification = {
@@ -71,4 +84,39 @@ export type Application = {
   aiSummary?: string;
   job: Job;
   applicant?: UserResponse;
+  resume?: Resume;
+  appliedAt?: string;
 };
+
+export type Interview = {
+  id: number;
+  interviewDate?: string;
+  meetingLink?: string;
+  status?: string;
+  notes?: string;
+  application?: Application;
+};
+
+export type AdminSummary = {
+  users: number;
+  companies: number;
+  jobs: number;
+  applications: number;
+};
+
+export type Post = {
+  id: number;
+  content: string;
+  postType: string;
+  createdAt?: string;
+  author?: UserResponse;
+  job?: Job;
+};
+
+export function getErrorMessage(error: unknown, fallback = "Something went wrong. Please try again.") {
+  if (error && typeof error === "object" && "response" in error) {
+    const data = (error as { response?: { data?: { message?: string } } }).response?.data;
+    if (data?.message) return data.message;
+  }
+  return fallback;
+}
