@@ -20,6 +20,9 @@ public class Resume {
     private String fileUrl;
     private String fileType;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String storagePath;
+
     @Column(columnDefinition = "TEXT")
     private String extractedText;
 
