@@ -104,6 +104,16 @@ export type AdminSummary = {
   applications: number;
 };
 
+export type AIAnalysisResponse = {
+  id: number;
+  resumeScore: number;
+  missingSkills: string;
+  recommendations: string;
+  analyzedAt?: string;
+  resumeId: number;
+  jobId: number;
+};
+
 export type Post = {
   id: number;
   content: string;
@@ -115,8 +125,13 @@ export type Post = {
 
 export function getErrorMessage(error: unknown, fallback = "Something went wrong. Please try again.") {
   if (error && typeof error === "object" && "response" in error) {
-    const data = (error as { response?: { data?: { message?: string } } }).response?.data;
+    const data = (error as { response?: { data?: Record<string, string> } }).response?.data;
     if (data?.message) return data.message;
+    if (data?.errorMessage) return data.errorMessage;
+    if (data) {
+      const firstFieldError = Object.entries(data).find(([key, value]) => key !== "status" && typeof value === "string");
+      if (firstFieldError) return firstFieldError[1];
+    }
   }
   return fallback;
 }
