@@ -44,7 +44,7 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**", "/h2-console/**", "/actuator/health").permitAll()
+                        .requestMatchers("/api/auth/**", "/h2-console/**", "/actuator/health", "/api/ai-analysis/chat").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/jobs/**", "/api/companies/**", "/api/posts/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/users/{id}").permitAll()
                         .anyRequest().authenticated()
