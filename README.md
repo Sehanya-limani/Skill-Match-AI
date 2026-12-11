@@ -21,7 +21,15 @@ cmd /c mvnw.cmd spring-boot:run
 
 Backend runs at `http://localhost:8080`.
 
-Local development uses H2 by default. For PostgreSQL, set:
+Local development can use H2 with `SPRING_PROFILES_ACTIVE=dev`. The default production profile uses PostgreSQL.
+
+To start the included PostgreSQL database, copy `.env.example` to `.env`, set strong values, then run:
+
+```bash
+docker compose up -d postgres
+```
+
+The included Compose file exposes PostgreSQL on port `5433` by default and the backend uses that same port automatically. For an external PostgreSQL instance, set:
 
 ```bash
 DATABASE_URL=jdbc:postgresql://host:5432/db
@@ -29,6 +37,12 @@ DATABASE_USERNAME=postgres
 DATABASE_PASSWORD=password
 DATABASE_DRIVER=org.postgresql.Driver
 ```
+
+`application.properties` safely imports the local `.env` file when it exists, so the backend and Docker Compose use the same credentials. Do not commit `.env`.
+
+### Email notifications
+
+In-app notifications are always saved in the database. To enable email delivery, add your SMTP provider values to `.env` and set `EMAIL_ENABLED=true`. Use an app password for Gmail or credentials issued by your email provider; never use a personal mailbox password.
 
 ## Run AI Service
 

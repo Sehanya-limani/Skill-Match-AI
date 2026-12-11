@@ -4,11 +4,11 @@ services:
     container_name: skillmatch-postgres
     restart: unless-stopped
     ports:
-      - "5433:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     environment:
-      POSTGRES_DB: skillmatch_ai
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: root@1234
+      POSTGRES_DB: ${POSTGRES_DB:-skillmatch_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-skillmatch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env before starting PostgreSQL}
     volumes:
       - skillmatch_pg_data:/var/lib/postgresql/data
 
