@@ -216,7 +216,7 @@
     background: linear-gradient(135deg, #1E3A5F 0%, #1D4ED8 50%, #2563EB 100%);
   }
   .hero-pattern {
-    background-image: 
+    background-image:
       radial-gradient(circle at 20% 50%, rgba(255,255,255,0.08) 0%, transparent 50%),
       radial-gradient(circle at 80% 20%, rgba(255,255,255,0.05) 0%, transparent 40%);
   }
