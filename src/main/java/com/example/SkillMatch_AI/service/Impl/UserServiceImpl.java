@@ -25,14 +25,18 @@ public class UserServiceImpl implements UserService, UserDetailsService {
     @Override
     @Transactional
     public User addUser(UserRequest userRequest) {
-        if (userRepository.existsByEmail(userRequest.getEmail())) {
+        String email = userRequest.getEmail().trim().toLowerCase();
+        if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("Email is already registered");
+        }
+        if (userRequest.getRole() == com.example.SkillMatch_AI.model.Enum.Role.ADMIN) {
+            throw new IllegalArgumentException("Administrator accounts cannot be self-registered");
         }
 
         User user = new User();
         user.setFirstName(userRequest.getFirstName().trim());
         user.setLastName(userRequest.getLastName().trim());
-        user.setEmail(userRequest.getEmail().trim().toLowerCase());
+        user.setEmail(email);
         user.setPassword(passwordEncoder.encode(userRequest.getPassword()));
         user.setPhone(userRequest.getPhone().trim());
         user.setProfileImage(userRequest.getProfileImage());

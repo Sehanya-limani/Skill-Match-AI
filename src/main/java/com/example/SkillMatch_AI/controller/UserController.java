@@ -2,7 +2,6 @@ package com.example.SkillMatch_AI.controller;
 
 import com.example.SkillMatch_AI.controller.request.UserRequest;
 import com.example.SkillMatch_AI.controller.response.UserResponse;
-import com.example.SkillMatch_AI.model.User;
 import com.example.SkillMatch_AI.service.CurrentUserService;
 import com.example.SkillMatch_AI.service.UserService;
 import jakarta.validation.Valid;
