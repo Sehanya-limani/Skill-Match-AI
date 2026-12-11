@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ai-analysis")
@@ -27,5 +28,14 @@ public class AIAnalysisController {
     @PreAuthorize("hasAnyRole('JOB_SEEKER', 'ADMIN')")
     public List<AIAnalysisResponse> mine() {
         return aiAnalysisService.mine().stream().map(aiAnalysisService::toResponse).toList();
+    }
+
+    @PostMapping("/chat")
+    public Map<String, String> chat(
+            @RequestParam(required = false) Long jobId,
+            @RequestBody Map<String, String> body
+    ) {
+        String question = body.getOrDefault("message", body.getOrDefault("question", ""));
+        return aiAnalysisService.chatWithAssistant(question, jobId);
     }
 }
