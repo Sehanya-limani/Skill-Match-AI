@@ -34,6 +34,9 @@ public class JobServiceImpl implements JobService {
         if (request.companyId() != null) {
             Company company = companyRepository.findById(request.companyId())
                     .orElseThrow(() -> new IllegalArgumentException("Company not found"));
+            if (!currentUser.getId().equals(company.getUser().getId()) && currentUser.getRole() != Role.ADMIN) {
+                throw new org.springframework.security.access.AccessDeniedException("You do not own this company");
+            }
             job.setCompany(company);
         }
         return jobRepository.save(job);
@@ -48,6 +51,10 @@ public class JobServiceImpl implements JobService {
         if (request.companyId() != null) {
             Company company = companyRepository.findById(request.companyId())
                     .orElseThrow(() -> new IllegalArgumentException("Company not found"));
+            User currentUser = currentUserService.get();
+            if (!currentUser.getId().equals(company.getUser().getId()) && currentUser.getRole() != Role.ADMIN) {
+                throw new org.springframework.security.access.AccessDeniedException("You do not own this company");
+            }
             existing.setCompany(company);
         }
         return jobRepository.save(existing);

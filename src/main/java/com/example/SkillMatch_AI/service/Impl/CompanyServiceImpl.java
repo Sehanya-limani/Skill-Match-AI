@@ -24,9 +24,7 @@ public class CompanyServiceImpl implements CompanyService {
     public Company create(Company company) {
         User currentUser = currentUserService.get();
         company.setUser(currentUser);
-        if (company.getVerified() == null) {
-            company.setVerified(false);
-        }
+        company.setVerified(false);
         return companyRepository.save(company);
     }
 
@@ -40,7 +38,9 @@ public class CompanyServiceImpl implements CompanyService {
         existing.setWebsite(company.getWebsite());
         existing.setLogo(company.getLogo());
         existing.setLocation(company.getLocation());
-        existing.setVerified(company.getVerified());
+        if (currentUserService.isAdmin()) {
+            existing.setVerified(company.getVerified());
+        }
         return companyRepository.save(existing);
     }
 
