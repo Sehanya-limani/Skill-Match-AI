@@ -134,9 +134,9 @@ export function LandingPage() {
           { label: "Average Response", value: "< 48h", hint: "Direct Hiring Feedback" },
         ].map((item) => (
           <div key={item.label} className="product-card rounded-2xl p-5 text-center transition duration-200 hover:-translate-y-0.5">
-            <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0f2744]">{item.value}</p>
-            <p className="mt-1 text-xs font-bold text-slate-700 uppercase tracking-wider">{item.label}</p>
-            <p className="mt-0.5 text-[11px] text-slate-400">{item.hint}</p>
+            <p className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900">{item.value}</p>
+            <p className="mt-1 text-sm font-bold text-slate-700 uppercase tracking-wider">{item.label}</p>
+            <p className="mt-0.5 text-sm text-slate-500">{item.hint}</p>
           </div>
         ))}
       </section>
@@ -145,7 +145,7 @@ export function LandingPage() {
       <section id="how-it-works" className="space-y-4 scroll-mt-24">
         <div className="text-center max-w-xl mx-auto">
           <p className="section-eyebrow text-xs font-bold uppercase">How SkillMatch works</p>
-          <h2 className="font-display mt-2 text-3xl font-bold text-[#0f2744]">
+          <h2 className="font-display mt-2 text-3xl font-bold text-slate-900">
             Built for meaningful career moves
           </h2>
         </div>
@@ -175,8 +175,8 @@ export function LandingPage() {
               <div className={`flex size-10 items-center justify-center rounded-lg border ${feature.color}`}>
                 <feature.icon size={20} />
               </div>
-              <h3 className="font-display mt-3.5 text-sm font-bold text-slate-900">{feature.title}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{feature.text}</p>
+              <h3 className="font-display mt-3.5 text-base font-bold text-slate-900">{feature.title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{feature.text}</p>
             </div>
           ))}
         </div>
@@ -189,7 +189,7 @@ export function LandingPage() {
             <img src="/images/candidate-career-story.png" alt="Professional reviewing career opportunities on a laptop" className="h-64 w-full object-cover object-right sm:h-full" />
             <div className="flex flex-col justify-center p-7 sm:p-8">
               <p className="section-eyebrow text-xs font-bold uppercase">For talent</p>
-              <h3 className="font-display mt-2 text-2xl font-bold text-[#0f2744]">Make each application count.</h3>
+              <h3 className="font-display mt-2 text-2xl font-bold text-slate-900">Make each application count.</h3>
               <p className="mt-3 text-sm leading-6 text-slate-600">Turn your CV into clear skills, see where you fit, and keep every application organized in one calm workspace.</p>
               <Link to="/workspace" className="mt-5 inline-flex w-fit items-center gap-2 text-sm font-bold text-indigo-700 hover:text-indigo-900">Build your profile <ArrowRight size={16} /></Link>
             </div>
@@ -199,7 +199,7 @@ export function LandingPage() {
           <div className="grid min-h-full sm:grid-cols-[1.12fr_.88fr]">
             <div className="flex flex-col justify-center p-7 sm:p-8">
               <p className="section-eyebrow text-xs font-bold uppercase">For employers</p>
-              <h3 className="font-display mt-2 text-2xl font-bold text-[#0f2744]">A hiring pipeline your team can trust.</h3>
+              <h3 className="font-display mt-2 text-2xl font-bold text-slate-900">A hiring pipeline your team can trust.</h3>
               <p className="mt-3 text-sm leading-6 text-slate-600">Publish vacancies, review qualified applicants, and move candidates forward with clear, shared context.</p>
               <Link to="/workspace" className="mt-5 inline-flex w-fit items-center gap-2 text-sm font-bold text-indigo-700 hover:text-indigo-900">Open employer workspace <ArrowRight size={16} /></Link>
             </div>

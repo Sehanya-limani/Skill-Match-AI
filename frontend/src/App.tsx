@@ -15,6 +15,8 @@ import {
   ShieldCheck,
   Moon,
   Sun,
+  Menu,
+  X,
 } from "lucide-react";
 import { api, Notification } from "./api";
 import { RootState, logout } from "./store";
@@ -37,10 +39,7 @@ const navItems = [
 
 const publicNavItems = [
   { label: "Home", path: "/", icon: LayoutDashboard },
-  { label: "How it works", path: "/#how-it-works", icon: Sparkles },
-  { label: "Features", path: "/#features", icon: BriefcaseBusiness },
-  { label: "Job seekers", path: "/#job-seekers", icon: User },
-  { label: "Recruiters", path: "/#recruiters", icon: ClipboardList },
+  { label: "Find jobs", path: "/jobs", icon: BriefcaseBusiness },
 ];
 
 function App() {
@@ -49,6 +48,7 @@ function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("skillmatch.theme") === "dark");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isAuthRoute = location.pathname === "/login";
 
   useEffect(() => {
@@ -61,7 +61,7 @@ function App() {
 
       {/* ── Top Header Navigation ── */}
       {!isAuthRoute && <header className="sticky top-0 z-50 border-b border-slate-200/80 bg-white/90 shadow-sm shadow-slate-950/[0.02] backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="relative mx-auto flex h-16 w-full max-w-screen-2xl items-center justify-between px-4 sm:px-6 lg:px-8">
           {/* Brand Logo */}
           <Link to="/" className="flex items-center gap-2.5">
             <div className="flex size-9 items-center justify-center rounded-xl bg-[#0f2744] font-bold text-white shadow-lg shadow-[#0f2744]/20">
@@ -75,7 +75,7 @@ function App() {
           </Link>
 
           {/* Navigation Items (Desktop) */}
-          <nav className="hidden md:flex items-center gap-1 rounded-xl bg-slate-50 p-1 border border-slate-200/80">
+          <nav aria-label="Primary navigation" className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-50/90 p-1.5 shadow-xs xl:flex">
             {(user ? navItems.filter((item) => !item.auth || user) : publicNavItems)
               .map((item) => {
                 const isActive = location.pathname === item.path;
@@ -84,7 +84,7 @@ function App() {
                     key={item.label}
                     to={item.path}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition duration-150",
+                      "inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold transition duration-150",
                       isActive
                         ? "bg-white text-indigo-700 shadow-sm"
                         : "text-slate-600 hover:text-slate-900",
@@ -134,11 +134,38 @@ function App() {
               </>
             ) : (
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen((open) => !open)}
+                  className="flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-indigo-200 hover:text-indigo-700 xl:hidden"
+                  aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                  aria-expanded={mobileMenuOpen}
+                >
+                  {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
+                </button>
                 <Link to="/login"><Button variant="ghost" size="sm">Sign In</Button></Link>
-                <Link to="/login"><Button size="sm">Get started</Button></Link>
+                <Link to="/login" className="hidden sm:inline-flex"><Button size="sm">Get started</Button></Link>
               </div>
             )}
           </div>
+
+          {!user && mobileMenuOpen && (
+            <nav aria-label="Mobile navigation" className="absolute left-4 right-4 top-[4.25rem] grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-950/10 sm:grid-cols-3 xl:hidden">
+              {publicNavItems.map((item) => (
+                <Link
+                  key={item.label}
+                  to={item.path}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={cn(
+                    "flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold transition",
+                    location.pathname === item.path ? "bg-indigo-50 text-indigo-700" : "text-slate-700 hover:bg-slate-50",
+                  )}
+                >
+                  <item.icon size={16} /> {item.label}
+                </Link>
+              ))}
+            </nav>
+          )}
         </div>
       </header>}
 
