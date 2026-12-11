@@ -2,6 +2,7 @@ package com.example.SkillMatch_AI.service.Impl;
 
 import com.example.SkillMatch_AI.controller.request.EducationRequest;
 import com.example.SkillMatch_AI.model.Education;
+import com.example.SkillMatch_AI.model.Enum.Role;
 import com.example.SkillMatch_AI.repository.EducationRepository;
 import com.example.SkillMatch_AI.service.CurrentUserService;
 import com.example.SkillMatch_AI.service.EducationService;
@@ -31,6 +32,7 @@ public class EducationServiceImpl implements EducationService {
     @Transactional
     public Education update(Long id, EducationRequest request) {
         Education education = educationRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Education not found"));
+        ensureOwnerOrAdmin(education);
         apply(education, request);
         return educationRepository.save(education);
     }
@@ -38,7 +40,9 @@ public class EducationServiceImpl implements EducationService {
     @Override
     @Transactional
     public void delete(Long id) {
-        educationRepository.deleteById(id);
+        Education education = educationRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Education not found"));
+        ensureOwnerOrAdmin(education);
+        educationRepository.delete(education);
     }
 
     @Override
@@ -53,5 +57,12 @@ public class EducationServiceImpl implements EducationService {
         education.setStartDate(request.getStartDate());
         education.setEndDate(request.getEndDate());
         education.setCurrent(request.getCurrent());
+    }
+
+    private void ensureOwnerOrAdmin(Education education) {
+        var user = currentUserService.get();
+        if (!user.getId().equals(education.getUser().getId()) && user.getRole() != Role.ADMIN) {
+            throw new org.springframework.security.access.AccessDeniedException("You cannot modify this education record");
+        }
     }
 }

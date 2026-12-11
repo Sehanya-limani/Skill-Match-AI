@@ -2,6 +2,7 @@ package com.example.SkillMatch_AI.service.Impl;
 
 import com.example.SkillMatch_AI.controller.request.ExperienceRequest;
 import com.example.SkillMatch_AI.model.Experience;
+import com.example.SkillMatch_AI.model.Enum.Role;
 import com.example.SkillMatch_AI.repository.ExperienceRepository;
 import com.example.SkillMatch_AI.service.CurrentUserService;
 import com.example.SkillMatch_AI.service.ExperienceService;
@@ -31,6 +32,7 @@ public class ExperienceServiceImpl implements ExperienceService {
     @Transactional
     public Experience update(Long id, ExperienceRequest request) {
         Experience experience = experienceRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Experience not found"));
+        ensureOwnerOrAdmin(experience);
         apply(experience, request);
         return experienceRepository.save(experience);
     }
@@ -38,7 +40,9 @@ public class ExperienceServiceImpl implements ExperienceService {
     @Override
     @Transactional
     public void delete(Long id) {
-        experienceRepository.deleteById(id);
+        Experience experience = experienceRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Experience not found"));
+        ensureOwnerOrAdmin(experience);
+        experienceRepository.delete(experience);
     }
 
     @Override
@@ -53,5 +57,12 @@ public class ExperienceServiceImpl implements ExperienceService {
         experience.setStartDate(request.getStartDate());
         experience.setEndDate(request.getEndDate());
         experience.setCurrent(request.getCurrent());
+    }
+
+    private void ensureOwnerOrAdmin(Experience experience) {
+        var user = currentUserService.get();
+        if (!user.getId().equals(experience.getUser().getId()) && user.getRole() != Role.ADMIN) {
+            throw new org.springframework.security.access.AccessDeniedException("You cannot modify this experience record");
+        }
     }
 }
