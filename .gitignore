@@ -1,4 +1,13 @@
 HELP.md
+.env
+data/uploads/
+data/*.mv.db
+data/*.trace.db
+data/*.lock.db
+artifacts/
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
 target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
